@@ -242,24 +242,18 @@ function wrapDoc(title: string, subtitle: string, body: string, design?: { terta
           : insuredName.length > 45 ? '18pt'
             : '20pt';
   const pageRule = surveyDesign
-    ? // Background A4 dicetak lewat body (area konten) + margin-box atas/bawah.
-      // Elemen fixed terpotong area konten @page, jadi tidak dipakai lagi.
-      ':root{--survey-bg:url(' +
-      backgroundSurveyDataUrl +
-      ')}' +
-      // Chrome membagi margin atas/bawah menjadi 3 kotak sama lebar untuk
-      // sisi kiri/tengah/kanan (di sini: 196mm / 3 = 65.333mm per kotak).
-      '@page{size:A4;margin:32mm 14mm 18mm 0;' +
-      '@top-left{content:"";background-image:var(--survey-bg);background-size:210mm 297mm;background-position:0 0;background-repeat:no-repeat}' +
-      '@top-center{content:"";background-image:var(--survey-bg);background-size:210mm 297mm;background-position:-65.333mm 0;background-repeat:no-repeat}' +
-      '@top-right{content:"";background-image:var(--survey-bg);background-size:210mm 297mm;background-position:-130.667mm 0;background-repeat:no-repeat}' +
-      '@top-right-corner{content:"";background-image:var(--survey-bg);background-size:210mm 297mm;background-position:-196mm 0;background-repeat:no-repeat}' +
-      '@bottom-left{content:"";background-image:var(--survey-bg);background-size:210mm 297mm;background-position:0 -279mm;background-repeat:no-repeat}' +
-      '@bottom-center{content:"";background-image:var(--survey-bg);background-size:210mm 297mm;background-position:-65.333mm -279mm;background-repeat:no-repeat}' +
-      '@bottom-right{content:counter(page);background-image:var(--survey-bg);background-size:210mm 297mm;background-position:-130.667mm -279mm;background-repeat:no-repeat;background-origin:border-box;background-clip:border-box;font-size:11pt;font-weight:700;line-height:1;color:#1E3A5F;text-align:right;padding-right:3mm;padding-bottom:2mm}' +
-      '@bottom-right-corner{content:"";background-image:var(--survey-bg);background-size:210mm 297mm;background-position:-196mm -279mm;background-repeat:no-repeat}' +
-      '}' +
-      '@page:first{margin:0;@bottom-right{content:none}}'
+    ? // Latar A4 dipasang sebagai satu elemen position:fixed (.page-bg) yang
+      // otomatis diulang Chrome/Edge di setiap halaman cetak — utuh tanpa
+      // sambungan. Ruang aman kop & kaki tiap halaman dibuat oleh thead/tfoot
+      // tabel .page-frame yang juga berulang di setiap halaman.
+      ':root{--survey-bg:url(' + backgroundSurveyDataUrl + ')}' +
+      // Full-bleed: margin 0 di semua halaman supaya latar menutup penuh kertas
+      // tanpa border putih maupun sambungan. Konsekuensinya tidak ada kotak
+      // margin, jadi tidak ada nomor halaman (counter(page) butuh margin).
+      // Sengaja TANPA size:A4: bila kertas di dialog print bukan A4 (Letter,
+      // ukuran printer), Chrome mengecilkan halaman A4 agar muat dan sisanya
+      // putih. Tanpa size, halaman mengikuti kertas dan latar 100% memenuhinya.
+      '@page{margin:0}'
     : '@page{size:A4;margin:16mm 14mm 20mm;@bottom-right{content:counter(page);font-size:7.5pt;color:#66788C}}';
   return (
     '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
@@ -314,57 +308,83 @@ function wrapDoc(title: string, subtitle: string, body: string, design?: { terta
     '.att figcaption b{color:#1E3A5F}' +
     '.appendix{margin-top:14pt;break-before:auto;page-break-before:auto}' +
     (surveyDesign
-      ? // body background mengisi area konten tiap halaman; margin-box atas/bawah
-        // melengkapi bagian gambar yang terpotong oleh margin @page.
-        'body{background-image:var(--survey-bg);background-size:210mm 297mm;background-position:0 -32mm;background-repeat:no-repeat;background-attachment:fixed}' +
-        // 296mm, bukan 297mm: cover penuh tinggi A4 + break halaman berikutnya
-        // sebelumnya menyisipkan halaman kosong di Chrome/Edge.
-        '.survey-cover{height:296mm;position:relative;z-index:2;background-image:url(' + coverSurveyDataUrl + ');background-size:210mm 297mm;background-position:center top;background-repeat:no-repeat}' +
-        '.survey-cover .cover-name{position:absolute;left:8mm;top:248mm;width:135mm;max-height:30mm;overflow:hidden;padding:1.5mm 2mm;background:rgba(255,255,255,.9);border-left:2pt solid #2E6DA4;border-radius:2pt;font-size:' + coverNameFont + ';font-weight:800;line-height:1.12;color:#1E3A5F;word-break:break-word;overflow-wrap:anywhere;text-align:left;text-shadow:0 1px 2px rgba(255,255,255,.9)}' +
-        // Tidak pakai break-before: cover 296mm sudah hampir penuh, jadi blok
-        // TOC otomatis turun ke halaman 2. break-before justru menyisipkan
-        // halaman kosong tambahan pada mesin cetak Chrome/Edge.
-        // @page top margin 32mm sudah menjadi area aman di semua halaman,
-        // termasuk halaman lanjutan. Tidak ada header duplikat.
-        // Referensi Aswata: konten mulai sedikit lebih ke kiri dan judul TOC
-        // turun sekitar 6mm di bawah garis pemisah header. min-height dikurangi
-        // supaya total tinggi blok tetap 240mm dan tidak menyisipkan halaman kosong.
-        '.toc-page{position:relative;z-index:1;min-height:234mm;padding:6mm 0 2mm 12mm;break-after:page;page-break-after:always}' +
-        // TOC tanpa card: judul + garis pemisah saja, latar tetap background asli.
+      ? 'html,body{margin:0;padding:0;background:transparent}' +
+        // Latar mengikuti ukuran kertas apa pun (A4, Letter, F4, ukuran printer)
+        // dalam dua lapisan fixed (diulang di setiap halaman cetak):
+        // - .page-bg: seluruh gambar direntangkan 100%×100% — bingkai, gradasi &
+        //   foto gedung selalu pas memenuhi kertas;
+        // - .page-bg-head: 32mm teratas gambar (logo, judul, garis kop) dengan
+        //   proporsi tetap, menutup bagian kop lapisan bawah supaya logo tidak
+        //   gepeng. Di A4 kedua lapisan identik sehingga tidak ada sambungan.
+        // Keduanya dilebihkan 1mm tiap sisi (terpotong kertas) karena Chrome
+        // membulatkan ukuran halaman ke piksel bulat dan menyisakan garis putih.
+        '.page-bg,.page-bg-head{position:fixed;top:-1mm;left:-1mm;width:calc(100% + 2mm);z-index:0;background-image:var(--survey-bg);background-repeat:no-repeat;background-position:0 0}' +
+        '.page-bg{height:calc(100% + 2mm);background-size:100% 100%}' +
+        '.page-bg-head{aspect-ratio:210/32;background-size:100% auto}' +
+        // Cover setinggi satu halaman penuh (100vh = tinggi kertas saat cetak),
+        // gambar di-stretch ke seluruh kertas supaya logo & kaki cover utuh.
+        '.survey-cover{width:100%;height:100vh;position:relative;z-index:2}' +
+        // Gambar cover di lapisan ::before yang dilebihkan 1mm (alasan sama dengan .page-bg).
+        '.survey-cover:before{content:"";position:absolute;top:-1mm;left:-1mm;right:-1mm;bottom:-1mm;background-image:url(' + coverSurveyDataUrl + ');background-size:100% 100%;background-repeat:no-repeat}' +
+        '.survey-cover .cover-name{position:absolute;left:3.8%;top:83.5%;width:64%;max-height:30mm;overflow:hidden;padding:1.5mm 2mm;background:rgba(255,255,255,.9);border-left:2pt solid #2E6DA4;border-radius:2pt;font-size:' + coverNameFont + ';font-weight:800;line-height:1.12;color:#1E3A5F;word-break:break-word;overflow-wrap:anywhere;text-align:left;text-shadow:0 1px 2px rgba(255,255,255,.9)}' +
+        // Bingkai halaman: kolom isi 12mm dari tepi kiri/kanan kertas.
+        '.page-frame{position:relative;z-index:1;width:100%;border-collapse:collapse;margin:0;font-size:inherit;line-height:inherit}' +
+        '.page-frame>thead>tr>td,.page-frame>tfoot>tr>td,.page-frame>tbody>tr>td{border:0;padding:0 12mm;background:transparent!important;vertical-align:top}' +
+        '.page-frame>tbody>tr{break-inside:auto;page-break-inside:auto}' +
+        '.pf-top{height:33mm}' +
+        '.pf-bottom{height:14mm}' +
+        // Kaki halaman fixed: diulang di dasar setiap halaman (tertutup cover di hal. 1).
+        '.page-foot{position:fixed;left:12mm;bottom:7.5mm;z-index:1;font-size:8pt;font-weight:700;letter-spacing:.2pt;color:#1E3A5F}' +
+        // Daftar isi: halaman sendiri, tanpa kartu — judul + garis pemisah.
+        '.toc-page{padding:2mm 0 0;break-after:page;page-break-after:always}' +
         '.toc-page .toc{max-width:none;margin:0;background:transparent;border:0;padding:0}' +
-        '.toc-page .toc h2{font-size:16pt;font-weight:700;line-height:1.25;color:#1E3A5F;margin:0 0 10pt;padding:0 0 7pt;background:transparent;border:0;border-bottom:1.25pt solid #AFC4D8}' +
-        '.toc-page .toc li{display:flex;justify-content:space-between;gap:8pt;margin:0;padding:6pt 0;font-size:10.5pt;line-height:1.45;border-bottom:1px dotted #CBD9E8}' +
+        '.toc-page .toc h2{font-size:16pt;font-weight:700;line-height:1.25;color:#1E3A5F;margin:0 0 8pt;padding:0 0 7pt;background:transparent;border:0;border-bottom:1.25pt solid #1E3A5F}' +
+        '.toc-page .toc li{display:flex;justify-content:space-between;gap:8pt;margin:0;padding:6pt 0;font-size:10.5pt;line-height:1.45;border-bottom:1px dotted #B8CCDF}' +
         '.toc-page .toc a{color:#1E3A5F;text-decoration:none}' +
         '.toc-page .toc-page-no{white-space:nowrap;color:#66788C;font-variant-numeric:tabular-nums}' +
-        '.survey-body{position:relative;z-index:1;min-height:0;padding:0 0 2mm 12mm;font-size:10.5pt;line-height:1.5}' +
-        '.survey-body > *{position:relative;background:transparent;border-radius:0;padding-left:0;padding-right:0}' +
-        '.survey-body h2{background:transparent;border:0;border-bottom:1.25pt solid #AFC4D8;padding:6pt 0 5pt;margin:10pt 0 7pt;font-size:13.5pt;font-weight:700;line-height:1.3;color:#1E3A5F;break-after:avoid;page-break-after:avoid}' +
-        // Semua blok isi transparan supaya background Aswata tidak tertutup panel
-        // putih. Garis memakai biru-abu lembut; tabel memakai lebar area konten.
-        '.survey-body .summary,.survey-body .essay,.survey-body .tip,.survey-body table,.survey-body .att{background:transparent;border:0;border-radius:0;padding:0}' +
-        '.survey-body .summary{gap:5pt;margin:2pt 0 5pt}' +
-        '.survey-body .sum-item{background:transparent;border:0;border-bottom:1px solid #CBD9E8;border-radius:0;padding:3pt 2pt}' +
-        '.survey-body .sum-item span{font-size:9.5pt;letter-spacing:.3pt}' +
-        '.survey-body .sum-item b{font-size:11pt;line-height:1.3}' +
-        '.survey-body .essay,.survey-body .tip{border-left:1.5pt solid #9FB8D0;padding:5pt 0 5pt 9pt;font-size:10.5pt;line-height:1.5;color:#283747}' +
-        '.survey-body .data-table,.survey-body table{width:100%;margin:6pt 0 10pt;border-color:#C7D6E5;font-size:10.5pt;line-height:1.5}' +
-        '.survey-body td,.survey-body th{border:1px solid #C7D6E5;padding:5pt 6pt;line-height:1.5}' +
-        '.survey-body th{background:#E8F1F8;color:#1E3A5F;font-size:10pt;font-weight:700;border-color:#B8CCDF}' +
-        '.survey-body td{font-size:10.5pt;font-weight:400}' +
-        // Lebar kolom label mengikuti referensi: jawaban mulai lebih awal,
-        // sehingga area nilai lebih lapang tanpa melebar ke margin kanan.
-        '.survey-body td.k{background:transparent;border-right-color:#D7E3EF;width:32%;font-size:10.5pt;font-weight:600;color:#2D4A6B}' +
-        '.survey-body tbody tr:nth-child(even) td{background:rgba(232,241,248,.45)}' +
-        '.survey-body ul,.survey-body ol{font-size:10.5pt;line-height:1.5;margin:5pt 0;padding-left:18pt}' +
-        '.survey-body .att-grid{gap:10pt}' +
-        '.survey-body .att img{border:1px solid #C7D6E5;border-radius:0;background:transparent;padding:0}' +
-        '.survey-body .att figcaption{font-size:10.5pt;line-height:1.45;color:#44546A}' +
+        '.survey-body{position:relative;font-size:10pt;line-height:1.45;color:#1A2332}' +
+        '.survey-body > *{position:relative;background:transparent;border-radius:0}' +
+        '.survey-body h2{background:transparent;border:0;border-bottom:1.25pt solid #1E3A5F;padding:0 0 4pt;margin:14pt 0 6pt;font-size:12.5pt;font-weight:700;line-height:1.3;color:#1E3A5F;break-after:avoid;page-break-after:avoid}' +
+        '.survey-body > h2:first-of-type{margin-top:4pt}' +
+        // Judul bagian tidak boleh tertinggal sendirian di dasar halaman.
+        '.survey-body .sec{break-inside:auto}.survey-body .sec-head{break-inside:avoid;page-break-inside:avoid}' +
+        // Ringkasan: kartu tipis 4 kolom, label kecil + nilai tebal.
+        '.survey-body .summary{display:grid;grid-template-columns:1fr 1.6fr 1fr 1.2fr;gap:0;margin:0 0 8pt;background:rgba(255,255,255,.75);border:1px solid #C7D6E5;border-top:2.5pt solid #1E3A5F;border-radius:0;padding:0;break-inside:avoid}' +
+        '.survey-body .sum-item{background:transparent;border:0;border-left:1px solid #D7E3EF;border-radius:0;padding:5pt 7pt}' +
+        '.survey-body .sum-item:first-child{border-left:0}' +
+        '.survey-body .sum-item span{font-size:7.5pt;letter-spacing:.4pt;color:#66788C}' +
+        '.survey-body .sum-item b{font-size:9.5pt;line-height:1.3;color:#1E3A5F}' +
+        '.survey-body .essay,.survey-body .tip{background:rgba(255,255,255,.7);border:1px solid #D7E3EF;border-left:2.5pt solid #2E6DA4;border-radius:0;padding:5pt 8pt;margin:6pt 0;font-size:9.5pt;line-height:1.45;color:#283747}' +
+        '.survey-body .subhead{font-size:10.5pt;font-weight:700;color:#1E3A5F;margin:10pt 0 4pt}' +
+        // Tabel: latar putih semi-transparan per sel (bukan pada <table>, karena
+        // latar tabel ikut terbawa ke ruang kosong saat baris pindah halaman)
+        // supaya isi tetap terbaca di atas
+        // gambar latar, kolom label 38% agar pertanyaan panjang tidak patah.
+        '.survey-body table{width:100%;margin:4pt 0 8pt;border-collapse:collapse;background:transparent;font-size:9.5pt;line-height:1.4}' +
+        '.survey-body td,.survey-body th{border:1px solid #C7D6E5;padding:4pt 7pt;line-height:1.4;vertical-align:top}' +
+        '.survey-body th{background:#1E3A5F;color:#fff;font-size:8.5pt;font-weight:700;letter-spacing:.3pt;text-transform:uppercase;border-color:#1E3A5F}' +
+        '.survey-body td{font-size:9.5pt;font-weight:400;color:#1A2332;background:rgba(255,255,255,.82)}' +
+        '.survey-body td.k{background:rgba(232,241,248,.9);width:38%;font-size:9.5pt;font-weight:600;color:#2D4A6B}' +
+        '.survey-body tbody tr:nth-child(even) td{background:rgba(255,255,255,.82)}' +
+        '.survey-body tbody tr:nth-child(even) td.k{background:rgba(232,241,248,.9)}' +
+        '.survey-body ul,.survey-body ol{font-size:9.5pt;line-height:1.45;margin:4pt 0;padding-left:16pt}' +
+        // Lampiran: mulai di halaman baru, grid 2 kolom dengan bingkai foto
+        // seragam supaya baris foto rata walau orientasi gambar berbeda.
+        '.survey-body .appendix-head{break-before:page;page-break-before:always;margin-top:4pt}' +
+        '.survey-body .att-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8pt;margin-top:6pt}' +
+        '.survey-body .att{margin:0;background:rgba(255,255,255,.85);border:1px solid #C7D6E5;border-radius:0;padding:5pt;break-inside:avoid;page-break-inside:avoid}' +
+        '.survey-body .att img{display:block;width:100%;height:62mm;max-height:none;object-fit:contain;border:0;border-radius:0;background:#F3F6FA;padding:0}' +
+        '.survey-body .att figcaption{font-size:8.5pt;line-height:1.35;color:#44546A;margin-top:4pt;overflow-wrap:anywhere}' +
+        '.survey-body .att figcaption b{color:#1E3A5F;font-size:9pt}' +
         ''
       : '') +
     '</style></head><body>' +
     (surveyDesign
-      ? '<section class="survey-cover"><div class="cover-name">' + esc(insuredName || 'Belum diisi') + '</div></section>' +
-        (design?.toc ?? '') + '<div class="survey-body">' + body + '</div>'
+      ? '<div class="page-bg"></div><div class="page-bg-head"></div><div class="page-foot">PT Asuransi Wahana Tata</div>' +
+        '<section class="survey-cover"><div class="cover-name">' + esc(insuredName || 'Belum diisi') + '</div></section>' +
+        '<table class="page-frame"><thead><tr><td><div class="pf-top"></div></td></tr></thead>' +
+        '<tfoot><tr><td><div class="pf-bottom"></div></td></tr></tfoot>' +
+        '<tbody><tr><td>' + (design?.toc ?? '') + '<div class="survey-body">' + body + '</div></td></tr></tbody></table>'
       : brandHeader(docCode) +
         '<div class="doc-title"><h1>' +
         esc(title) +
@@ -586,8 +606,8 @@ export function buildSurveyReportHtml(data: SurveyReportInput): string {
       essay('Penjelasan risiko khusus lain', data.gradeNotes.other_peril ?? '') +
       essay('Catatan tambahan surveyor', data.gradeNotes.loss_estimate ?? ''), 'sec-10') +
     `<h2 id="sec-11">11. Riwayat Klaim &amp; Kerugian</h2>${essay('Ringkasan kejadian & tindak lanjut', data.claimRingkasan)}` +
-    `<h2 id="sec-12">12. Catatan Akhir Surveyor</h2>${data.finalNotes.trim() ? `<p>${esc(data.finalNotes)}</p>` : '<p><i>Belum diisi.</i></p>'}` +
-    `<h2 id="sec-13">13. Lampiran Foto &amp; Dokumen</h2>${photoGrid}<div style="break-inside:avoid;page-break-inside:avoid">${docList}${essay('Catatan Terkait Dokumen / Foto', data.upNotes, true)}</div>`;
+    `<h2 id="sec-12">12. Catatan Akhir Surveyor</h2>${data.finalNotes.trim() ? `<p class="essay" style="white-space:pre-line">${esc(data.finalNotes.trim())}</p>` : '<p class="essay"><i>Belum diisi.</i></p>'}` +
+    `<h2 id="sec-13" class="appendix-head">13. Lampiran Foto &amp; Dokumen</h2>${photoGrid}<div style="break-inside:avoid;page-break-inside:avoid">${docList}${essay('Catatan Terkait Dokumen / Foto', data.upNotes, true)}</div>`;
 
   return wrapDoc(
     'Laporan Survey Risiko Properti',
