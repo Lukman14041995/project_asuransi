@@ -1,0 +1,23 @@
+# Dependencies & build output
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# Secrets and local env files
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+Backup_Survey_Pribadi/
+
+# Generated/working artifacts
+Hasil_PDF_Uji/
+trial-baseline-20261123.zip
+*.bundle.mjs
+*.pdf
+*.log
+.DS_Store
+.neon/
