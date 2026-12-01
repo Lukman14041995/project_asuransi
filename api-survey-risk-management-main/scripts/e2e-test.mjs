@@ -1,14 +1,16 @@
 /**
- * E2E test production — mensimulasikan alur FE:
+ * E2E test — mensimulasikan alur FE:
  *   login → pilih okupasi daun → wizard questions → POST /surveys (+grading)
  *   → alur status oleh admin → grade override → report → stats → notifications
  *   → cleanup, plus beberapa negative test.
  *
  * Pakai: node scripts/e2e-test.mjs
- * Env:   E2E_BASE (default production URL), E2E_EMAIL, E2E_PASSWORD (surveyor),
+ * Env:   E2E_BASE (default API lokal http://localhost:4000), E2E_EMAIL, E2E_PASSWORD (surveyor),
  *        E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD
  */
-const BASE = process.env.E2E_BASE ?? 'https://api-survey-risk-management.vercel.app';
+// Default ke API lokal: skrip ini MEMBUAT & MENGUBAH data. Untuk menguji
+// production, set E2E_BASE secara eksplisit (plus kredensial lewat env).
+const BASE = process.env.E2E_BASE ?? 'http://localhost:4000';
 const SURVEYOR = {
   email: process.env.E2E_EMAIL ?? 'surveyor@survey.local',
   password: process.env.E2E_PASSWORD ?? 'surveyor123',
@@ -102,6 +104,7 @@ const GRADING_INPUTS = {
 // ============================================================
 async function main() {
   console.log(`Target: ${BASE}\n`);
+  if (!process.env.E2E_BASE) console.log('(E2E_BASE tidak di-set → memakai API lokal)\n');
 
   // ---------- AUTH ----------
   const surveyor = await login(SURVEYOR);
