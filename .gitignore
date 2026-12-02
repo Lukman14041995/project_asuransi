@@ -11,6 +11,8 @@ build/
 **/.env.*
 !.env.example
 !**/.env.example
+# Template env untuk setup Docker lokal — tidak di-commit
+/.env.example
 Backup_Survey_Pribadi/
 
 # Generated/working artifacts
