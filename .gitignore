@@ -11,6 +11,8 @@ build/
 **/.env.*
 !.env.example
 !**/.env.example
+# Template env untuk setup Docker lokal — tidak di-commit
+/.env.example
 Backup_Survey_Pribadi/
 
 # Generated/working artifacts
@@ -21,3 +23,11 @@ trial-baseline-20261123.zip
 *.log
 .DS_Store
 .neon/
+
+# File kerja lokal — jangan di-commit (berisi data referensi/pribadi atau
+# skrip percobaan yang tidak dipakai aplikasi)
+pdf-assest/
+survey-risk-management-main/.tmp-*
+survey-risk-management-main/tools/
+survey-risk-management-main/src/public/review
+api-survey-risk-management-main/data/

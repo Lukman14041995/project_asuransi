@@ -191,16 +191,27 @@ describe('buildSurveyReportHtml', () => {
     expect(html.match(/class="survey-cover"/g)?.length).toBe(1);
     expect(html.match(/data:image\/jpeg;base64/g)?.length).toBe(2);
     expect(html).toContain(':root{--survey-bg:url(data:image/jpeg;base64,');
-    expect(html).toContain('@page{size:A4;margin:32mm 14mm 18mm 0');
-    expect(html).toContain('@top-left{content:"";background-image:var(--survey-bg)');
-    expect(html).toContain('@top-center{content:"";background-image:var(--survey-bg)');
-    expect(html).toContain('@top-right-corner{content:"";background-image:var(--survey-bg)');
-    expect(html).toContain('background-position:0 -32mm;background-repeat:no-repeat;background-attachment:fixed');
-    expect(html).toContain('.toc-page{position:relative;z-index:1;min-height:234mm;padding:6mm 0 2mm 12mm');
-    expect(html).toContain('padding:0 0 2mm 12mm');
+    // Full-bleed: margin @page 0 tanpa size:A4 — halaman mengikuti kertas yang
+    // dipilih sehingga latar fixed (diulang di tiap halaman) selalu memenuhinya.
+    expect(html).toContain('@page{margin:0}');
+    expect(html).not.toContain('@page{size:A4;margin:0}');
+    expect(html).not.toContain('@top-left{');
+    expect(html).not.toContain('@bottom-left{');
+    expect(html).not.toContain('background-attachment:fixed');
+    // Latar dua lapis: badan direntangkan 100%×100%, kop proporsional di atasnya;
+    // dilebihkan 1mm tiap sisi agar pembulatan piksel tidak menyisakan garis putih.
+    expect(html).toContain('.page-bg,.page-bg-head{position:fixed;top:-1mm;left:-1mm;width:calc(100% + 2mm)');
+    expect(html).toContain('.page-bg{height:calc(100% + 2mm);background-size:100% 100%}');
+    expect(html).toContain('.page-bg-head{aspect-ratio:210/32;background-size:100% auto}');
+    expect(html).toContain('<div class="page-bg"></div><div class="page-bg-head"></div>');
+    expect(html).toContain('.survey-cover{width:100%;height:100vh;');
+    expect(html).toContain('.survey-cover:before{content:"";position:absolute;top:-1mm;left:-1mm;right:-1mm;bottom:-1mm;');
+    // Ruang aman kop & kaki diulang per halaman lewat thead/tfoot bingkai.
+    expect(html).toContain('<table class="page-frame"><thead><tr><td><div class="pf-top"></div>');
+    expect(html).toContain('<tfoot><tr><td><div class="pf-bottom"></div>');
+    expect(html).toContain('.page-frame>tbody>tr{break-inside:auto');
     expect(html).toContain('class="survey-body"');
     expect(html).not.toContain('class="print-background"');
-    expect(html).toContain('@page:first');
     // Tidak ada kop/header generator yang menduplikasi logo pada background desain.
     expect(html).not.toContain('<header class="doc-head">');
     // Tanda tangan tidak dipakai.
@@ -216,53 +227,55 @@ describe('buildSurveyReportHtml', () => {
     expect(html).toContain('13. Lampiran Foto &amp; Dokumen');
   });
 
-  it('menyatu dengan background: tanpa panel putih mengambang dan header tabel diulang', () => {
+  it('menyatu dengan background: sel tabel semi-transparan dan header tabel diulang', () => {
     expect(html).not.toContain('background-color:rgba(255,255,255,');
     expect(html).toContain('.toc-page .toc{max-width:none;margin:0;background:transparent;border:0;padding:0}');
     expect(html).toContain('.toc-page .toc h2{font-size:16pt;font-weight:700;line-height:1.25;color:#1E3A5F');
     expect(html).toContain('.survey-body > *{position:relative;background:transparent');
-    expect(html).toContain('.survey-body h2{background:transparent;border:0;border-bottom:1.25pt solid #AFC4D8');
-    expect(html).toContain('font-size:13.5pt;font-weight:700;line-height:1.3;color:#1E3A5F');
-    expect(html).toContain('.survey-body th{background:#E8F1F8;color:#1E3A5F');
+    expect(html).toContain('.survey-body h2{background:transparent;border:0;border-bottom:1.25pt solid #1E3A5F');
+    // Latar putih ada di sel, bukan <table>: latar tabel ikut terbawa ke ruang
+    // kosong di dasar halaman saat baris tabel pindah halaman.
+    expect(html).toContain('.survey-body table{width:100%;margin:4pt 0 8pt;border-collapse:collapse;background:transparent');
+    expect(html).toContain('.survey-body td{font-size:9.5pt;font-weight:400;color:#1A2332;background:rgba(255,255,255,.82)}');
+    expect(html).toContain('.survey-body th{background:#1E3A5F;color:#fff');
     expect(html).toContain('thead{display:table-header-group}');
     expect(html).toContain('<table><thead><tr><th>Kategori</th>');
     expect(html).toContain('</tr></thead><tbody>');
     expect(html).toContain('<table><thead><tr><th>Nama Fasilitas</th>');
-    // Override hanya untuk PDF Survey; PDF Risk tetap memakai header gelap.
     expect(buildRiskGradingHtml(input)).toContain('th{background:#1E3A5F;color:#fff');
   });
 
-  it('footer hanya angka halaman, tanpa teks "Halaman" atau footer fixed', () => {
-    expect(html).toContain('@bottom-right{content:counter(page)');
+  it('kaki halaman: nama perusahaan fixed di dasar setiap halaman, tanpa nomor halaman', () => {
+    expect(html).toContain('<div class="page-foot">PT Asuransi Wahana Tata</div>');
+    expect(html).toContain('.page-foot{position:fixed;left:12mm;bottom:7.5mm');
+    // Margin 0 → tidak ada kotak margin untuk counter(page).
+    expect(html).not.toContain('counter(page)');
     expect(html).not.toContain('Halaman ');
     expect(html).not.toContain('doc-foot');
+    // PDF Risk Grading tetap memakai nomor halaman di margin.
+    expect(buildRiskGradingHtml(input)).toContain('@bottom-right{content:counter(page)');
   });
 
-  it('tipografi isi diperbesar konsisten dan nomor halaman 11 pt bold', () => {
+  it('tipografi isi konsisten dan label tabel lebar', () => {
     expect(html).toContain('.toc-page .toc li{display:flex;justify-content:space-between;gap:8pt;margin:0;padding:6pt 0;font-size:10.5pt');
-    expect(html).toContain('.survey-body{position:relative;z-index:1;min-height:0;padding:0 0 2mm 12mm;font-size:10.5pt;line-height:1.5}');
-    expect(html).toContain('.survey-body h2{background:transparent;border:0;border-bottom:1.25pt solid #AFC4D8;padding:6pt 0 5pt;margin:10pt 0 7pt');
-    expect(html).toContain('.survey-body .summary{gap:5pt;margin:2pt 0 5pt}');
-    expect(html).toContain('.survey-body td,.survey-body th{border:1px solid #C7D6E5;padding:5pt 6pt;line-height:1.5}');
-    expect(html).toContain('.survey-body td.k{background:transparent;border-right-color:#D7E3EF;width:32%;font-size:10.5pt;font-weight:600');
-    expect(html).toContain('.survey-body .essay,.survey-body .tip{border-left:1.5pt solid #9FB8D0;padding:5pt 0 5pt 9pt;font-size:10.5pt');
-    expect(html).toContain('.survey-body .att figcaption{font-size:10.5pt;line-height:1.45;color:#44546A}');
-    expect(html).toContain('@bottom-right{content:counter(page)');
-    expect(html).toContain('font-size:11pt;font-weight:700;line-height:1;color:#1E3A5F');
-    expect(html).toContain('padding-right:3mm;padding-bottom:2mm');
-    expect(html).toContain('background-origin:border-box;background-clip:border-box');
+    expect(html).toContain('.survey-body{position:relative;font-size:10pt;line-height:1.45');
+    expect(html).toContain('.survey-body td.k{background:rgba(232,241,248,.9);width:38%;font-size:9.5pt;font-weight:600');
+    expect(html).toContain('.survey-body .summary{display:grid;grid-template-columns:1fr 1.6fr 1fr 1.2fr');
+    // Lampiran foto mulai di halaman baru dengan bingkai foto seragam.
+    expect(html).toContain('<h2 id="sec-13" class="appendix-head">');
+    expect(html).toContain('.survey-body .att img{display:block;width:100%;height:62mm');
     // Tidak ada zoom/transform yang menskalakan seluruh halaman.
     expect(html).not.toContain('transform:scale');
     expect(html).not.toContain('zoom:');
     // Cover tetap memakai font dinamisnya sendiri, bukan ukuran isi.
-    expect(html).toContain('.survey-cover .cover-name{position:absolute;left:8mm;top:248mm;width:135mm');
+    expect(html).toContain('.survey-cover .cover-name{position:absolute;left:3.8%;top:83.5%;width:64%');
   });
 
   it('nama tertanggung panjang tetap ter-escape dan font cover menyesuaian', () => {
     const longInput = surveyToReportInput(makeSurvey({ name: 'PT Perusahaan Dagang Dan Jasa Konstruksi Nusantara Abadi Makmur Sejahtera Terminal' }));
     const longHtml = buildSurveyReportHtml(longInput);
     expect(longHtml).toContain('class="cover-name">PT Perusahaan Dagang Dan Jasa Konstruksi');
-    expect(longHtml).toContain('left:8mm;top:248mm;width:135mm;max-height:30mm');
+    expect(longHtml).toContain('left:3.8%;top:83.5%;width:64%;max-height:30mm');
     expect(longHtml).toContain('font-size:16pt');
     expect(html).toContain('font-size:20pt');
     expect(longHtml).not.toContain('<script>');

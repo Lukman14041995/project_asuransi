@@ -5,12 +5,20 @@ import { errorMessage } from '../lib/format';
 
 // Akun trial untuk uji pembagian akses. Tombol hanya mengisi form — pengguna
 // tetap menekan "Masuk" supaya alur login asli teruji.
-const TRIAL_ACCOUNTS = [
-  { label: 'Marketing 022', email: 'marketing.022@trial.local', password: 'trial123' },
-  { label: 'Marketing 015', email: 'marketing.015@trial.local', password: 'trial123' },
-  { label: 'UR (semua SO)', email: 'ur@trial.local', password: 'trial123' },
-  { label: 'Admin Trial', email: 'admin.trial@trial.local', password: 'trial123' },
-];
+// Hanya tampil saat development (`pnpm dev`) atau bila deployment uji coba
+// secara eksplisit men-set VITE_SHOW_TRIAL_ACCOUNTS=true saat build. Di build
+// production biasa, daftar ini (termasuk password) terbuang dari bundle —
+// jangan sampai kredensial akun (termasuk Admin Trial) terpampang publik.
+const SHOW_TRIAL_ACCOUNTS =
+  import.meta.env.DEV || import.meta.env.VITE_SHOW_TRIAL_ACCOUNTS === 'true';
+const TRIAL_ACCOUNTS = SHOW_TRIAL_ACCOUNTS
+  ? [
+      { label: 'Marketing 022', email: 'marketing.022@trial.local', password: 'trial123' },
+      { label: 'Marketing 015', email: 'marketing.015@trial.local', password: 'trial123' },
+      { label: 'UR (semua SO)', email: 'ur@trial.local', password: 'trial123' },
+      { label: 'Admin Trial', email: 'admin.trial@trial.local', password: 'trial123' },
+    ]
+  : [];
 
 function homeOf(role: string): string {
   if (role === 'ADMIN') return '/admin';
@@ -85,31 +93,35 @@ export function Login() {
           </button>
         </form>
 
-        <div className="mt-4 rounded-xl bg-white/10 p-3">
-          <p className="mb-2 text-center text-[11px] font-semibold uppercase tracking-wide text-white/70">
-            Quick Fill akun trial
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            {TRIAL_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.email}
-                type="button"
-                className="rounded-lg bg-white/15 px-2 py-2 text-xs font-medium text-white transition-colors hover:bg-white/25"
-                onClick={() => {
-                  setEmail(acc.email);
-                  setPassword(acc.password);
-                  setError('');
-                }}
-              >
-                {acc.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        {SHOW_TRIAL_ACCOUNTS && (
+          <>
+            <div className="mt-4 rounded-xl bg-white/10 p-3">
+              <p className="mb-2 text-center text-[11px] font-semibold uppercase tracking-wide text-white/70">
+                Quick Fill akun trial
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {TRIAL_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    className="rounded-lg bg-white/15 px-2 py-2 text-xs font-medium text-white transition-colors hover:bg-white/25"
+                    onClick={() => {
+                      setEmail(acc.email);
+                      setPassword(acc.password);
+                      setError('');
+                    }}
+                  >
+                    {acc.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-        <p className="mt-4 text-center text-xs text-white/50">
-          Akun lama tetap tersedia: admin@survey.local · surveyor@survey.local
-        </p>
+            <p className="mt-4 text-center text-xs text-white/50">
+              Akun lama tetap tersedia: admin@survey.local · surveyor@survey.local
+            </p>
+          </>
+        )}
       </div>
     </div>
   );
